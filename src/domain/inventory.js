@@ -22,6 +22,27 @@ function requirePositiveInteger(value, label) {
   }
 }
 
+function requireIsoDate(value, label) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value) ||
+    !Number.isFinite(Date.parse(value))
+  ) {
+    throw new DomainError(`${label} must be a valid ISO date string.`, "VALIDATION");
+  }
+
+  const datePart = value.slice(0, 10);
+  const [year, month, day] = datePart.split("-").map(Number);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsedDate.getUTCFullYear() !== year ||
+    parsedDate.getUTCMonth() !== month - 1 ||
+    parsedDate.getUTCDate() !== day
+  ) {
+    throw new DomainError(`${label} must be a valid ISO date string.`, "VALIDATION");
+  }
+}
+
 function requireStore(store) {
   requireRecord(store, "Store");
   if (
@@ -66,20 +87,57 @@ export function createEvent(store, details) {
   const city = requireText(details.city, "Event city");
   const venue = requireText(details.venue, "Event venue");
   const date = requireText(details.date, "Event date");
-  if (!Number.isFinite(Date.parse(date))) {
-    throw new DomainError("Event date must be a valid date string.", "VALIDATION");
-  }
+  requireIsoDate(date, "Event date");
 
   const event = {
     id: newId(),
     title,
     city,
     venue,
-    date
+    date,
+    status: "draft"
   };
 
   store.events.set(event.id, event);
   return event;
+}
+
+export function publishEvent(store, eventId) {
+  requireStore(store);
+  const eventKey = requireText(eventId, "Event id");
+  const event = store.events.get(eventKey);
+
+  if (!event) {
+    throw new DomainError(`Event ${eventKey} was not found.`, "NOT_FOUND");
+  }
+
+  const hasTiers = [...store.tiers.values()].some((tier) => tier.eventId === eventKey);
+  if (!hasTiers) {
+    throw new DomainError("An event must have at least one ticket tier before publishing.", "INVALID_STATE");
+  }
+
+  event.status = "published";
+  return event;
+}
+
+export function listEventSummaries(store, { publishedOnly = true } = {}) {
+  requireStore(store);
+
+  return [...store.events.values()]
+    .filter((event) => !publishedOnly || event.status === "published")
+    .map((event) => ({
+      ...event,
+      tiers: [...store.tiers.values()]
+        .filter((tier) => tier.eventId === event.id)
+        .map((tier) => ({
+          id: tier.id,
+          name: tier.name,
+          priceCents: tier.priceCents,
+          capacity: tier.capacity,
+          sold: tier.sold,
+          seatsLeft: tier.capacity - tier.sold
+        }))
+    }));
 }
 
 export function addTier(store, eventId, details) {
@@ -147,7 +205,7 @@ export function bookTickets(store, details) {
     attendeeName,
     quantity,
     totalCents,
-    status: "confirmed"
+    status: "pending"
   };
 
   tier.sold += quantity;
