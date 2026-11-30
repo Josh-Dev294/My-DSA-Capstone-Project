@@ -14,3 +14,10 @@
 - **What came back:** Added `src/domain/sorting.js` with a stable merge sort; added `src/domain/eventSearch.js` with filtering, sorting and composed search; extended `src/domain/inventory.js` with strict ISO-date validation, draft status, publishing, and public event summaries; added `test/build-2.test.js`; and added the `test` script to `package.json`. New bookings are pending as required by S06.
 - **What was wrong (or "nothing"):** The first pass left the S04 acceptance-criteria placeholder in place and did not implement unpublishing. After agreeing the S04 criteria, I added `unpublishEvent`: it returns the event to draft, hides it from the public list, and preserves tiers and existing bookings. Tests cover unpublishing, republishing, and missing-event errors. A first availability-sort test had an incorrect expected tie order, so I corrected it to match the required title-then-id tie-break. `npm test` passed all 26 tests, and `npm run demo` still ran successfully.
 
+## Build 3
+
+### Prompt 1: Architecture, booking state machine and HTTP server skeleton (docs/build-3.md)
+- **What I asked:** Add the architecture diagrams and layer boundaries, model the allowed booking state transitions, and create a dependency-free HTTP server with a small parameterized router, `/health`, JSON error responses, and safely confined static-file serving. Add configuration, a start script, and focused tests.
+- **What came back:** Added the architecture diagrams, `bookingStateMachine.js`, the HTTP router and app, server configuration and entry point, a small public index page, and Build 3 tests for transitions, routing, HTTP behavior and configuration.
+- **What was wrong (or "nothing"):** Review found that an encoded path separator could be rejected by the router before the static-file boundary returned its HTTP path error. The router now treats that segment as a non-match, allowing the HTTP layer to reject it consistently without serving a file. `npm test` passes all 33 tests; `npm run demo` still works; and `npm start` answered a real `/health` request with HTTP 200.
+
