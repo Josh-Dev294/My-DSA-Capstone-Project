@@ -120,6 +120,19 @@ export function publishEvent(store, eventId) {
   return event;
 }
 
+export function unpublishEvent(store, eventId) {
+  requireStore(store);
+  const eventKey = requireText(eventId, "Event id");
+  const event = store.events.get(eventKey);
+
+  if (!event) {
+    throw new DomainError(`Event ${eventKey} was not found.`, "NOT_FOUND");
+  }
+
+  event.status = "draft";
+  return event;
+}
+
 export function listEventSummaries(store, { publishedOnly = true } = {}) {
   requireStore(store);
 

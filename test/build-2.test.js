@@ -7,7 +7,8 @@ import {
   createStore,
   joinWaitlist,
   listEventSummaries,
-  publishEvent
+  publishEvent,
+  unpublishEvent
 } from "../src/domain/inventory.js";
 import { filterEvents, searchEvents, sortEvents } from "../src/domain/eventSearch.js";
 import { DomainError } from "../src/domain/errors.js";
@@ -143,8 +144,39 @@ test("S04: an event without tiers cannot be published", () => {
   assert.deepEqual(listEventSummaries(store), []);
 });
 
-test("S04: publishing a missing event returns NOT_FOUND", () => {
-  assertDomainCode(() => publishEvent(createStore(), "missing-event"), "NOT_FOUND");
+test("S04: unpublishing hides an event and preserves its tiers and bookings", () => {
+  const store = createStore();
+  const { event, tier } = createPublishedEvent(store);
+  const booking = bookTickets(store, {
+    eventId: event.id,
+    tierId: tier.id,
+    attendeeName: "Ada",
+    quantity: 1
+  });
+
+  assert.equal(unpublishEvent(store, event.id).status, "draft");
+  assert.deepEqual(listEventSummaries(store), []);
+  assert.deepEqual(listEventSummaries(store, { publishedOnly: false })[0], {
+    ...event,
+    tiers: [{
+      id: tier.id,
+      name: tier.name,
+      priceCents: tier.priceCents,
+      capacity: tier.capacity,
+      sold: 1,
+      seatsLeft: tier.capacity - 1
+    }]
+  });
+  assert.equal(store.bookingsByReference.get(booking.reference).status, "pending");
+
+  publishEvent(store, event.id);
+  assert.equal(listEventSummaries(store)[0].id, event.id);
+});
+
+test("S04: publishing or unpublishing a missing event returns NOT_FOUND", () => {
+  const store = createStore();
+  assertDomainCode(() => publishEvent(store, "missing-event"), "NOT_FOUND");
+  assertDomainCode(() => unpublishEvent(store, "missing-event"), "NOT_FOUND");
 });
 
 test("S05: a case-insensitive query matches event titles", () => {
