@@ -3,7 +3,9 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DomainError } from "../domain/errors.js";
-import { Router } from "./router.js";
+import { createMemoryRepository } from "../repositories/memory.js";
+import { createMockPaymentGateway } from "../lib/mockPaymentGateway.js";
+import { createApiRouter } from "./apiRoutes.js";
 
 const DEFAULT_PUBLIC_DIR = fileURLToPath(new URL("../../public/", import.meta.url));
 const MIME_TYPES = new Map([
@@ -35,6 +37,10 @@ function sendError(response, status, code, message) {
 
 function statusForDomainError(error) {
   if (error.code === "NOT_FOUND") return 404;
+  if (error.code === "UNAUTHENTICATED") return 401;
+  if (error.code === "FORBIDDEN") return 403;
+  if (error.code === "PAYMENT_DECLINED") return 402;
+  if (error.code === "SOLD_OUT") return 409;
   if (error.code === "INVALID_STATE" || error.code === "INVALID_TRANSITION") return 409;
   if (error.code === "VALIDATION") return 400;
   return 400;
@@ -141,11 +147,12 @@ async function serveStatic(request, response, pathname, publicDir) {
   response.end(request.method === "HEAD" ? undefined : contents);
 }
 
-export function createApp({ publicDir = DEFAULT_PUBLIC_DIR } = {}) {
-  const router = new Router();
-  router.add("GET", "/health", ({ response }) => {
-    sendJson(response, 200, { status: "ok" });
-  });
+export function createApp({
+  publicDir = DEFAULT_PUBLIC_DIR,
+  repository = createMemoryRepository(),
+  paymentGateway = createMockPaymentGateway()
+} = {}) {
+  const router = createApiRouter({ repository, paymentGateway });
 
   return createServer(async (request, response) => {
     try {
@@ -154,13 +161,13 @@ export function createApp({ publicDir = DEFAULT_PUBLIC_DIR } = {}) {
       const route = router.match(request.method ?? "GET", requestUrl.pathname);
 
       if (route) {
-        await route.handler({
+        const routeResult = await route.handler({
           request,
-          response,
           params: route.params,
           url: requestUrl,
           body
         });
+        sendJson(response, routeResult.status, routeResult.body);
         return;
       }
 
