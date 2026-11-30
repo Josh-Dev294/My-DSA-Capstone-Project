@@ -21,3 +21,10 @@
 - **What came back:** Added the architecture diagrams, `bookingStateMachine.js`, the HTTP router and app, server configuration and entry point, a small public index page, and Build 3 tests for transitions, routing, HTTP behavior and configuration.
 - **What was wrong (or "nothing"):** Review found that an encoded path separator could be rejected by the router before the static-file boundary returned its HTTP path error. The router now treats that segment as a non-match, allowing the HTTP layer to reject it consistently without serving a file. `npm test` passes all 33 tests; `npm run demo` still works; and `npm start` answered a real `/health` request with HTTP 200.
 
+## Build 4
+
+### Prompt 1: Working REST API (in memory) (docs/build-4.md)
+- **What I asked:** Add an async in-memory repository, injected services for event and booking use cases, a mock payment gateway that never receives card data, REST routes for events and bookings, curl examples, and API-level tests using the real server.
+- **What came back:** Added the in-memory repository, event and booking services, mock payment adapter, API routes, request examples, and an end-to-end API test that covers event lifecycle, search, booking, payment, ownership, cancellation, and consistent errors.
+- **What was wrong (or "nothing"):** The route checklist omitted unpublishing even though S04 is required to pass through the API, so I added `POST /api/events/:id/unpublish`. The mock payment request uses `simulateDecline` and passes only a boolean decline flag to the gateway; card data is never forwarded. `npm test` passes all 34 tests, `npm run demo` still works, and `npm start` serves both `/health` and `GET /api/events`.
+
