@@ -28,3 +28,16 @@
 - **What came back:** Added the in-memory repository, event and booking services, mock payment adapter, API routes, request examples, and an end-to-end API test that covers event lifecycle, search, booking, payment, ownership, cancellation, and consistent errors.
 - **What was wrong (or "nothing"):** The route checklist omitted unpublishing even though S04 is required to pass through the API, so I added `POST /api/events/:id/unpublish`. The mock payment request uses `simulateDecline` and passes only a boolean decline flag to the gateway; card data is never forwarded. `npm test` passes all 34 tests, `npm run demo` still works, and `npm start` serves both `/health` and `GET /api/events`.
 
+## Build 5
+
+### Prompt 1: Move to SQLite and reproduce the overselling problem (docs/build-5.md)
+- **What I asked:** Add a constrained SQLite schema and connection, a parameterized SQLite repository with the same interface as the in-memory repository, persistent server storage, an idempotent seed script, and a 50-attempt overselling demo. Do not fix overselling in this first stage.
+- **What came back:** Added `src/db/schema.sql`, `src/db/connection.js`, and `src/repositories/sqlite.js`; configured the server to use SQLite; added `scripts/seed.js` and `scripts/oversell-demo.js`; added `seed` and `oversell` npm scripts; and added tests for constraints and data surviving a server/database restart.
+- **What was wrong (or "nothing"):** The first oversell demo sent concurrent requests through the HTTP server, where synchronous SQLite calls were processed serially and only one booking succeeded. I changed the demo to issue 50 concurrent calls to the existing booking service against SQLite. It now reproduces the vulnerable read/check/save race: 50 bookings are accepted although the tier records only 1 of 1 seats sold. The atomic fix is intentionally not implemented yet; it is the second Build 5 stage. The seed script is idempotent, all 36 tests pass, and the server persistence test passes.
+
+### Prompt 2: Fix overselling with an atomic database update
+- **What I asked:** Reserve ticket capacity with one conditional atomic SQL update, use its changed-row count to reject losing requests, and add a regression test for 50 simultaneous attempts. Do not use a JavaScript lock variable or check availability twice.
+- **What came back:** Added `reserveSeats` to the SQLite repository and its in-memory counterpart, changed `bookTickets` to rely on that repository reservation, and added `test/oversell.test.js`.
+- **What was wrong (or "nothing"):** Nothing found in review. The previous demo showed 50 accepted bookings for one seat; after the fix it shows 1 accepted, 49 `SOLD_OUT`, with 1 of 1 seats sold. The regression test and full suite pass (37 tests).
+- **Why not a lock or a second check:** A JavaScript lock variable only coordinates code sharing that one process, so another server process or instance can bypass it. Checking availability twice is still check-then-act because another request can reserve the seat between the check and the write; the conditional SQL update makes the check and reservation one atomic database operation.
+

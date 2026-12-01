@@ -46,6 +46,17 @@ export function createMemoryRepository() {
       return copy(tier);
     },
 
+    async reserveSeats(tierId, quantity) {
+      const tier = tiers.get(tierId);
+      if (!tier || tier.sold + quantity > tier.capacity) {
+        return undefined;
+      }
+
+      tier.sold += quantity;
+      tiers.set(tier.id, tier);
+      return copy(tier);
+    },
+
     async createBooking(booking) {
       bookings.set(booking.reference, copy(booking));
       return copy(booking);

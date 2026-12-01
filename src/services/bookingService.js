@@ -52,11 +52,6 @@ export async function bookTickets(repository, attendeeId, details) {
     throw new DomainError("Tier price must be a non-negative whole number of cents.", "VALIDATION");
   }
 
-  const seatsLeft = tier.capacity - tier.sold;
-  if (seatsLeft < quantity) {
-    throw new DomainError(`Only ${seatsLeft} seat(s) remain in this tier.`, "SOLD_OUT");
-  }
-
   const totalCents = tier.priceCents * quantity;
   if (!Number.isSafeInteger(totalCents)) {
     throw new DomainError("Booking total exceeds the supported whole-cent amount.", "VALIDATION");
@@ -78,8 +73,11 @@ export async function bookTickets(repository, attendeeId, details) {
     status: "pending"
   };
 
-  tier.sold += quantity;
-  await repository.saveTier(tier);
+  const reservedTier = await repository.reserveSeats(tierId, quantity);
+  if (!reservedTier) {
+    throw new DomainError("There are not enough seats remaining in this ticket tier.", "SOLD_OUT");
+  }
+
   return repository.createBooking(booking);
 }
 
