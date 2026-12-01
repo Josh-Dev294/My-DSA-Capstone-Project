@@ -3,12 +3,62 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Event Ticketing</title>
+    <meta name="description" content="Browse local events and book tickets.">
+    <title>Find events | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <script type="module" src="/js/pages/home.js"></script>
   </head>
   <body>
-    <main>
-      <h1>Event Ticketing</h1>
-      <p>The Build 3 server is running.</p>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+    </header>
+    <main class="page-shell">
+      <section class="hero" aria-labelledby="page-title">
+        <p class="eyebrow">Find your next experience</p>
+        <h1 id="page-title">Discover events</h1>
+        <p>Search local events, compare ticket prices, and find your next great day out.</p>
+      </section>
+      <section class="panel" aria-labelledby="filter-title">
+        <h2 id="filter-title">Find an event</h2>
+        <form id="filters" class="filter-grid">
+          <div class="field">
+            <label for="search">Search events</label>
+            <input id="search" name="q" type="search" placeholder="Title or venue">
+          </div>
+          <div class="field">
+            <label for="city">City</label>
+            <select id="city" name="city">
+              <option value="">All cities</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="max-price">Maximum ticket price (in kobo)</label>
+            <input id="max-price" name="maxPriceCents" type="number" min="0" step="1" inputmode="numeric">
+          </div>
+          <div class="field">
+            <label for="sort">Sort events by</label>
+            <select id="sort" name="sortBy">
+              <option value="date">Date</option>
+              <option value="price">Lowest ticket price</option>
+              <option value="availability">Most seats available</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button class="button button-primary" type="submit">Search events</button>
+            <button class="button button-secondary" id="clear-filters" type="reset">Clear filters</button>
+          </div>
+        </form>
+      </section>
+      <section class="results-section" aria-labelledby="results-title">
+        <div class="section-heading">
+          <h2 id="results-title">Upcoming events</h2>
+          <p id="result-count" class="muted" aria-live="polite"></p>
+        </div>
+        <div id="events" class="event-grid" aria-live="polite"></div>
+        <p id="empty-state" class="empty-state" hidden>No events match those filters. Try changing your search.</p>
+        <p id="error-message" class="message message-error" role="alert" hidden></p>
+      </section>
     </main>
+    <footer class="site-footer">Event Ticketing · Demo website using sample event data</footer>
   </body>
 </html>

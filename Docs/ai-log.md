@@ -41,3 +41,10 @@
 - **What was wrong (or "nothing"):** Nothing found in review. The previous demo showed 50 accepted bookings for one seat; after the fix it shows 1 accepted, 49 `SOLD_OUT`, with 1 of 1 seats sold. The regression test and full suite pass (37 tests).
 - **Why not a lock or a second check:** A JavaScript lock variable only coordinates code sharing that one process, so another server process or instance can bypass it. Checking availability twice is still check-then-act because another request can reserve the seat between the check and the write; the conditional SQL update makes the check and reservation one atomic database operation.
 
+## Build 6
+
+### Prompt 1: Frontend on mock data (docs/build-6.md)
+- **What I asked:** Build an accessible no-framework event browsing and ticket checkout website with DOM-node construction, a mock API layer, sample data, whole-cent price formatting, sold-out/quantity rules, a checkout countdown, and retryable mock declines.
+- **What came back:** Added home and event pages, shared UI and mock API modules, event fixtures, responsive styles, and tests for mock filtering/sorting, money formatting, booking limits, sold-out tiers, and declined-payment retry.
+- **What was wrong (or "nothing"):** Review found that the mock date sorter should follow the existing S05 same-day title tie-break, and city options should not disappear when search results are narrowed. Both were corrected. Checkout now labels reserved tickets accurately and confirms the hold after successful payment. Validation: all 41 tests pass; `npm run demo` passes; browser checks confirmed filtering, sold-out controls, the countdown, declined-payment retry, and successful payment. Frontend modules use text nodes/textContent and do not call `fetch`. The brief does not specify a hold duration, so the mock checkout uses a 10-minute hold.
+
