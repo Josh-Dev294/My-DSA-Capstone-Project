@@ -58,6 +58,12 @@ test("Build 7 supports signup, login, roles, bad tokens, and attendee privacy", 
     assert.equal(organizer.body.user.password, undefined);
     assert.equal(organizer.body.user.passwordHash, undefined);
 
+    const organizerB = await request(baseUrl, "/api/auth/signup", {
+      method: "POST",
+      body: { email: "owner-b@example.com", password: "password123", role: "organizer" }
+    });
+    assert.equal(organizerB.status, 201);
+
     const attendeeA = await request(baseUrl, "/api/auth/signup", {
       method: "POST",
       body: { email: "a@example.com", password: "password123", role: "attendee" }
@@ -118,6 +124,14 @@ test("Build 7 supports signup, login, roles, bad tokens, and attendee privacy", 
       method: "POST",
       token: organizer.body.token
     });
+
+    const wrongOrganizer = await request(
+      baseUrl,
+      `/api/events/${event.body.id}/unpublish`,
+      { method: "POST", token: organizerB.body.token }
+    );
+    assert.equal(wrongOrganizer.status, 403);
+    assert.equal(wrongOrganizer.body.error.code, "FORBIDDEN");
 
     const booking = await request(baseUrl, "/api/bookings", {
       method: "POST",

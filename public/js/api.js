@@ -168,49 +168,33 @@ async function apiFetch(path, options = {}) {
 }
 
 export async function listEvents(criteria = {}) {
+  if (typeof globalThis.window === "undefined") return mockListEvents(criteria);
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(criteria)) {
     if (value !== undefined && value !== "") params.set(key, String(value));
   }
-  try {
-    return await apiFetch(`/api/events${params.size ? `?${params}` : ""}`);
-  } catch (error) {
-    if (error instanceof TypeError) return mockListEvents(criteria);
-    throw error;
-  }
+  return apiFetch(`/api/events${params.size ? `?${params}` : ""}`);
 }
 
 export async function getEvent(eventId) {
-  try {
-    return await apiFetch(`/api/events/${encodeURIComponent(eventId)}`);
-  } catch (error) {
-    if (error instanceof TypeError) return mockGetEvent(eventId);
-    throw error;
-  }
+  if (typeof globalThis.window === "undefined") return mockGetEvent(eventId);
+  return apiFetch(`/api/events/${encodeURIComponent(eventId)}`);
 }
 
 export async function createBooking(details) {
-  try {
-    return await apiFetch("/api/bookings", {
-      method: "POST",
-      body: JSON.stringify(details)
-    });
-  } catch (error) {
-    if (error instanceof TypeError) return mockCreateBooking(details);
-    throw error;
-  }
+  if (typeof globalThis.window === "undefined") return mockCreateBooking(details);
+  return apiFetch("/api/bookings", {
+    method: "POST",
+    body: JSON.stringify(details)
+  });
 }
 
 export async function pay(reference, options = {}) {
-  try {
-    return await apiFetch(`/api/bookings/${encodeURIComponent(reference)}/pay`, {
-      method: "POST",
-      body: JSON.stringify(options)
-    });
-  } catch (error) {
-    if (error instanceof TypeError) return mockPay(reference, options);
-    throw error;
-  }
+  if (typeof globalThis.window === "undefined") return mockPay(reference, options);
+  return apiFetch(`/api/bookings/${encodeURIComponent(reference)}/pay`, {
+    method: "POST",
+    body: JSON.stringify(options)
+  });
 }
 
 export function signup(email, password, role = "attendee") {
