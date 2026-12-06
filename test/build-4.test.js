@@ -10,6 +10,9 @@ async function withApiServer(action) {
     async charge(options) {
       paymentCalls.push(structuredClone(options));
       return { success: !options.decline };
+    },
+    async refund() {
+      return { success: true };
     }
   };
   const server = createApp({ paymentGateway });
@@ -263,7 +266,8 @@ test("Build 4 API supports event lifecycle, search, booking, payment, and cancel
       method: "POST",
       userId: "attendee-1"
     });
-    assertApiError(paidCancellation, 409, "INVALID_TRANSITION");
+    assert.equal(paidCancellation.status, 200);
+    assert.equal(paidCancellation.body.status, "refunded");
 
     const pendingBooking = await request(baseUrl, "/api/bookings", {
       method: "POST",

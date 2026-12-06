@@ -40,7 +40,30 @@ CREATE TABLE IF NOT EXISTS bookings (
   total_cents INTEGER NOT NULL CHECK (total_cents >= 0),
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
+  hold_expires_at TEXT,
+  refund_cents INTEGER NOT NULL DEFAULT 0 CHECK (refund_cents >= 0),
   FOREIGN KEY (event_id) REFERENCES events(id),
   FOREIGN KEY (tier_id) REFERENCES ticket_tiers(id),
   FOREIGN KEY (attendee_id) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL,
+  tier_id TEXT NOT NULL,
+  attendee_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'waiting'
+    CHECK (status IN ('waiting', 'offered', 'accepted', 'expired', 'cancelled')),
+  offer_expires_at TEXT,
+  FOREIGN KEY (event_id) REFERENCES events(id),
+  FOREIGN KEY (tier_id) REFERENCES ticket_tiers(id),
+  FOREIGN KEY (attendee_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS waitlist_order
+  ON waitlist_entries (tier_id, created_at, id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS waitlist_one_active_entry
+  ON waitlist_entries (tier_id, attendee_id)
+  WHERE status IN ('waiting', 'offered');

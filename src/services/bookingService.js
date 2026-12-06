@@ -1,6 +1,10 @@
 import { DomainError } from "../domain/errors.js";
 import { assertTransition } from "../domain/bookingStateMachine.js";
+import { calculateRefund } from "../domain/refundPolicy.js";
 import { newId, newReference } from "../domain/ids.js";
+import { systemClock } from "../lib/clock.js";
+import { releaseBookingSeats } from "./seatService.js";
+import { BOOKING_HOLD_DURATION_MS } from "./waitlistService.js";
 
 function requireText(value, label) {
   if (typeof value !== "string" || value.trim().length === 0) {
@@ -43,7 +47,12 @@ export async function listBookings(repository, attendeeId) {
   return repository.listBookingsForAttendee(ownerId);
 }
 
-export async function bookTickets(repository, attendeeId, details) {
+export async function bookTickets(
+  repository,
+  attendeeId,
+  details,
+  { clock = systemClock, holdDurationMs = BOOKING_HOLD_DURATION_MS } = {}
+) {
   const ownerId = requireText(attendeeId, "Attendee id");
   requireRecord(details, "Booking details");
   const eventId = requireText(details.eventId, "Event id");
@@ -86,7 +95,8 @@ export async function bookTickets(repository, attendeeId, details) {
     attendeeId: ownerId,
     quantity,
     totalCents,
-    status: "pending"
+    status: "pending",
+    holdExpiresAt: clock.now().getTime() + holdDurationMs
   };
 
   const reservedTier = await repository.reserveSeats(tierId, quantity);
@@ -102,7 +112,8 @@ export async function payForBooking(
   paymentGateway,
   attendeeId,
   reference,
-  options = {}
+  options = {},
+  clock = systemClock
 ) {
   const ownerId = requireText(attendeeId, "Attendee id");
   requireRecord(options, "Payment details");
@@ -114,6 +125,26 @@ export async function payForBooking(
   }
 
   const booking = await getOwnedBooking(repository, ownerId, reference);
+  const holdExpired = Number.isFinite(booking.holdExpiresAt) &&
+    booking.holdExpiresAt <= clock.now().getTime();
+  if (booking.status === "cancelled" && holdExpired) {
+    throw new DomainError("The booking hold has expired.", "BOOKING_EXPIRED");
+  }
+  if (booking.status === "pending" && holdExpired) {
+    const expired = await releaseBookingSeats(repository, booking, {
+      expectedStatus: "pending",
+      nextStatus: "cancelled",
+      clock
+    });
+    if (expired) {
+      throw new DomainError("The booking hold has expired.", "BOOKING_EXPIRED");
+    }
+    const current = await repository.getBookingByReference(reference);
+    if (current?.status === "paid") {
+      throw new DomainError("Booking cannot be paid more than once.", "INVALID_TRANSITION");
+    }
+    throw new DomainError("The booking hold has expired.", "BOOKING_EXPIRED");
+  }
   assertTransition(booking.status, "paid");
 
   const result = await paymentGateway.charge({
@@ -127,24 +158,80 @@ export async function payForBooking(
   return repository.saveBooking(booking);
 }
 
-export async function cancelBooking(repository, attendeeId, reference) {
+export async function getRefundQuote(repository, attendeeId, reference, clock = systemClock) {
   const ownerId = requireText(attendeeId, "Attendee id");
   const booking = await getOwnedBooking(repository, ownerId, reference, true);
-  if (booking.status !== "pending") {
-    throw new DomainError("Only unpaid bookings can be cancelled in this build.", "INVALID_TRANSITION");
+  if (booking.status === "pending") {
+    return { reference: booking.reference, amountCents: 0, status: booking.status };
   }
-  assertTransition(booking.status, "cancelled");
+  if (booking.status !== "paid") {
+    throw new DomainError("Only active bookings can be cancelled.", "INVALID_TRANSITION");
+  }
+  const event = await repository.getEvent(booking.eventId);
+  if (!event) throw new DomainError("The booking's event was not found.", "NOT_FOUND");
+  return {
+    reference: booking.reference,
+    amountCents: calculateRefund({
+      amountCents: booking.totalCents,
+      startsAt: event.date,
+      now: clock.now()
+    }),
+    status: booking.status
+  };
+}
 
-  const tier = await repository.getTier(booking.tierId);
-  if (!tier) {
-    throw new DomainError("The booking's ticket tier was not found.", "NOT_FOUND");
+export async function cancelBooking(
+  repository,
+  attendeeId,
+  reference,
+  paymentGateway,
+  clock = systemClock
+) {
+  const ownerId = requireText(attendeeId, "Attendee id");
+  const booking = await getOwnedBooking(repository, ownerId, reference, true);
+  if (booking.status === "pending") {
+    const cancelled = await releaseBookingSeats(repository, booking, {
+      expectedStatus: "pending",
+      nextStatus: "cancelled",
+      clock
+    });
+    if (!cancelled) {
+      throw new DomainError("Booking has already been cancelled.", "INVALID_TRANSITION");
+    }
+    return { ...cancelled.booking, refundCents: 0 };
   }
-  if (tier.sold < booking.quantity) {
-    throw new DomainError("Booking quantity exceeds the tier's sold count.", "INVALID_STATE");
+  if (booking.status !== "paid") {
+    throw new DomainError("Only pending or paid bookings can be cancelled.", "INVALID_TRANSITION");
   }
-
-  tier.sold -= booking.quantity;
-  booking.status = "cancelled";
-  await repository.saveTier(tier);
-  return repository.saveBooking(booking);
+  const event = await repository.getEvent(booking.eventId);
+  if (!event) {
+    throw new DomainError("The booking's event was not found.", "NOT_FOUND");
+  }
+  const refundCents = calculateRefund({
+    amountCents: booking.totalCents,
+    startsAt: event.date,
+    now: clock.now()
+  });
+  const nextStatus = refundCents > 0 ? "refunded" : "cancelled";
+  assertTransition(booking.status, nextStatus);
+  const cancelled = await releaseBookingSeats(repository, booking, {
+    expectedStatus: "paid",
+    nextStatus,
+    refundCents,
+    clock
+  });
+  if (!cancelled) {
+    throw new DomainError("Booking has already been cancelled.", "INVALID_TRANSITION");
+  }
+  if (!paymentGateway || typeof paymentGateway.refund !== "function") {
+    throw new DomainError("The payment gateway cannot issue refunds.", "INTERNAL_SERVER_ERROR");
+  }
+  const refund = await paymentGateway.refund({
+    reference: booking.reference,
+    amountCents: refundCents
+  });
+  if (!refund || refund.success !== true) {
+    throw new DomainError("The mock refund could not be completed.", "REFUND_FAILED");
+  }
+  return { ...cancelled.booking, refundCents };
 }

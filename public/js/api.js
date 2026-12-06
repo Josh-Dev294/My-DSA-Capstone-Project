@@ -223,6 +223,33 @@ export function getBooking(reference) {
   return apiFetch(`/api/bookings/${encodeURIComponent(reference)}`);
 }
 
+export function getRefundQuote(reference) {
+  return apiFetch(`/api/bookings/${encodeURIComponent(reference)}/refund-quote`);
+}
+
+export function cancelBooking(reference) {
+  return apiFetch(`/api/bookings/${encodeURIComponent(reference)}/cancel`, {
+    method: "POST"
+  });
+}
+
+export function joinWaitlist({ eventId, tierId }) {
+  return apiFetch("/api/waitlist", {
+    method: "POST",
+    body: JSON.stringify({ eventId, tierId })
+  });
+}
+
+export function listWaitlistOffers() {
+  return apiFetch("/api/waitlist/offers");
+}
+
+export function acceptWaitlistOffer(id) {
+  return apiFetch(`/api/waitlist/${encodeURIComponent(id)}/accept`, {
+    method: "POST"
+  });
+}
+
 export function createEvent(details) {
   return apiFetch("/api/events", {
     method: "POST",

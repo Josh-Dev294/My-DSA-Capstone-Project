@@ -4,15 +4,28 @@ import { createApp } from "./http/app.js";
 import { config } from "./config.js";
 import { openDatabase } from "./db/connection.js";
 import { createSqliteRepository } from "./repositories/sqlite.js";
+import { startMaintenance } from "./jobs/maintenance.js";
+import { createMockPaymentGateway } from "./lib/mockPaymentGateway.js";
 
 export function startServer({
   port = config.port,
-  databasePath = process.env.DATABASE_PATH
+  databasePath = process.env.DATABASE_PATH,
+  maintenanceIntervalMs = 30_000,
+  clock
 } = {}) {
   const database = openDatabase(databasePath);
   const repository = createSqliteRepository(database);
-  const server = createApp({ repository });
-  server.once("close", () => database.close());
+  const paymentGateway = createMockPaymentGateway();
+  const server = createApp({ repository, paymentGateway, clock });
+  const maintenanceTimer = startMaintenance({
+    repository,
+    clock,
+    intervalMs: maintenanceIntervalMs
+  });
+  server.once("close", () => {
+    clearInterval(maintenanceTimer);
+    database.close();
+  });
   server.listen(port, () => {
     console.log(`Event Ticketing server listening on port ${server.address().port}.`);
   });
