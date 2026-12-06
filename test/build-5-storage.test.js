@@ -105,11 +105,23 @@ test("the API keeps published events after its server and database are restarted
 
   try {
     running = await startTestServer(databasePath);
+    const signupResponse = await fetch(`${running.baseUrl}/api/auth/signup`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "organizer-restart@example.com",
+        password: "password123",
+        role: "organizer"
+      })
+    });
+    assert.equal(signupResponse.status, 201);
+    const signup = await signupResponse.json();
+    const authorization = `Bearer ${signup.token}`;
     const createdResponse = await fetch(`${running.baseUrl}/api/events`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-user-id": "organizer-restart"
+        authorization
       },
       body: JSON.stringify({
         title: "Persistent Jazz Night",
@@ -125,7 +137,7 @@ test("the API keeps published events after its server and database are restarted
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-user-id": "organizer-restart"
+        authorization
       },
       body: JSON.stringify({ name: "General", priceCents: 1250, capacity: 3 })
     });
@@ -133,7 +145,7 @@ test("the API keeps published events after its server and database are restarted
 
     const publishResponse = await fetch(`${running.baseUrl}/api/events/${event.id}/publish`, {
       method: "POST",
-      headers: { "x-user-id": "organizer-restart" }
+      headers: { authorization }
     });
     assert.equal(publishResponse.status, 200);
     await stopTestServer(running.server);

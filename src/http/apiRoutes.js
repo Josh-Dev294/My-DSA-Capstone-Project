@@ -9,17 +9,13 @@ import {
 import {
   bookTickets,
   cancelBooking,
+  getBooking,
+  listBookings,
   payForBooking
 } from "../services/bookingService.js";
+import { getAuthenticatedUser, login, signup } from "../services/authService.js";
+import { requireRole, requireUser } from "./guards.js";
 import { Router } from "./router.js";
-
-function requireUserId(request) {
-  const userId = request.headers["x-user-id"];
-  if (typeof userId !== "string" || userId.trim().length === 0) {
-    throw new DomainError("The x-user-id header is required.", "UNAUTHENTICATED");
-  }
-  return userId.trim();
-}
 
 function optionalNumber(searchParams, key) {
   const value = searchParams.get(key);
@@ -42,18 +38,42 @@ function result(status, body) {
   return { status, body };
 }
 
-export function createApiRouter({ repository, paymentGateway }) {
+export function createApiRouter({ repository, paymentGateway, authSecret }) {
   const router = new Router();
+  async function protectedUser(request) {
+    return requireUser(request, authSecret);
+  }
+
+  router.add("POST", "/api/auth/signup", async ({ body }) =>
+    result(201, await signup(repository, body, authSecret)));
+  router.add("POST", "/api/auth/login", async ({ body }) =>
+    result(200, await login(repository, body, authSecret)));
+  router.add("GET", "/api/auth/me", async ({ request }) => {
+    const payload = await protectedUser(request);
+    return result(200, await getAuthenticatedUser(repository, payload));
+  });
 
   router.add("GET", "/health", () => result(200, { status: "ok" }));
-  router.add("POST", "/api/events", async ({ request, body }) =>
-    result(201, await createEvent(repository, requireUserId(request), body)));
-  router.add("POST", "/api/events/:id/tiers", async ({ request, params, body }) =>
-    result(201, await addTicketTier(repository, requireUserId(request), params.id, body)));
-  router.add("POST", "/api/events/:id/publish", async ({ request, params }) =>
-    result(200, await publishEvent(repository, requireUserId(request), params.id)));
-  router.add("POST", "/api/events/:id/unpublish", async ({ request, params }) =>
-    result(200, await unpublishEvent(repository, requireUserId(request), params.id)));
+  router.add("POST", "/api/events", async ({ request, body }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["organizer"]);
+    return result(201, await createEvent(repository, payload.sub, body));
+  });
+  router.add("POST", "/api/events/:id/tiers", async ({ request, params, body }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["organizer"]);
+    return result(201, await addTicketTier(repository, payload.sub, params.id, body));
+  });
+  router.add("POST", "/api/events/:id/publish", async ({ request, params }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["organizer"]);
+    return result(200, await publishEvent(repository, payload.sub, params.id));
+  });
+  router.add("POST", "/api/events/:id/unpublish", async ({ request, params }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["organizer"]);
+    return result(200, await unpublishEvent(repository, payload.sub, params.id));
+  });
   router.add("GET", "/api/events", async ({ url }) => {
     const searchParams = url.searchParams;
     const criteria = {
@@ -67,18 +87,48 @@ export function createApiRouter({ repository, paymentGateway }) {
     const sortBy = searchParams.get("sortBy") ?? "date";
     return result(200, await searchEvents(repository, criteria, sortBy));
   });
-  router.add("POST", "/api/bookings", async ({ request, body }) =>
-    result(201, await bookTickets(repository, requireUserId(request), body)));
-  router.add("POST", "/api/bookings/:reference/pay", async ({ request, params, body }) =>
-    result(200, await payForBooking(
+  router.add("GET", "/api/events/:id", async ({ params }) => {
+    const event = await repository.getEvent(params.id);
+    if (!event) {
+      throw new DomainError(`Event ${params.id} was not found.`, "NOT_FOUND");
+    }
+    if (event.status !== "published") {
+      throw new DomainError(`Event ${params.id} was not found.`, "NOT_FOUND");
+    }
+    const tiers = await repository.listTiersForEvent(event.id);
+    return result(200, { ...event, tiers });
+  });
+  router.add("GET", "/api/bookings", async ({ request }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(200, await listBookings(repository, payload.sub));
+  });
+  router.add("GET", "/api/bookings/:reference", async ({ request, params }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(200, await getBooking(repository, payload.sub, params.reference));
+  });
+  router.add("POST", "/api/bookings", async ({ request, body }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(201, await bookTickets(repository, payload.sub, body));
+  });
+  router.add("POST", "/api/bookings/:reference/pay", async ({ request, params, body }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(200, await payForBooking(
       repository,
       paymentGateway,
-      requireUserId(request),
+      payload.sub,
       params.reference,
       body === undefined ? {} : body
-    )));
-  router.add("POST", "/api/bookings/:reference/cancel", async ({ request, params }) =>
-    result(200, await cancelBooking(repository, requireUserId(request), params.reference)));
+    ));
+  });
+  router.add("POST", "/api/bookings/:reference/cancel", async ({ request, params }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(200, await cancelBooking(repository, payload.sub, params.reference));
+  });
 
   return router;
 }

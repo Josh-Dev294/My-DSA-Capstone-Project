@@ -211,6 +211,17 @@ select:disabled {
   cursor: not-allowed;
 }
 
+.auth-panel {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.auth-panel form,
+.auth-panel form > .field {
+  display: grid;
+  gap: 1rem;
+}
+
 .results-section {
   margin-top: 2.5rem;
 }
