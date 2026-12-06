@@ -26,6 +26,20 @@ export function openDatabase(
   if (!userColumns.has("password_hash")) {
     database.exec("ALTER TABLE users ADD COLUMN password_hash TEXT;");
   }
+  const bookingColumns = new Set(
+    database.prepare("PRAGMA table_info(bookings)").all().map((column) => column.name)
+  );
+  if (!bookingColumns.has("hold_expires_at")) {
+    database.exec("ALTER TABLE bookings ADD COLUMN hold_expires_at TEXT;");
+    database.exec(`
+      UPDATE bookings
+      SET hold_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes')
+      WHERE status = 'pending' AND hold_expires_at IS NULL
+    `);
+  }
+  if (!bookingColumns.has("refund_cents")) {
+    database.exec("ALTER TABLE bookings ADD COLUMN refund_cents INTEGER NOT NULL DEFAULT 0;");
+  }
   const userSchema = database.prepare(
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
   ).get()?.sql ?? "";

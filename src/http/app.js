@@ -42,6 +42,14 @@ function statusForDomainError(error) {
   if (error.code === "EMAIL_TAKEN") return 409;
   if (error.code === "INVALID_CREDENTIALS") return 401;
   if (error.code === "PAYMENT_DECLINED") return 402;
+  if (
+    error.code === "BOOKING_EXPIRED" ||
+    error.code === "OFFER_EXPIRED" ||
+    error.code === "EVENT_STARTED" ||
+    error.code === "NOT_SOLD_OUT" ||
+    error.code === "ALREADY_ON_WAITLIST"
+  ) return 409;
+  if (error.code === "REFUND_FAILED") return 502;
   if (error.code === "SOLD_OUT") return 409;
   if (error.code === "INVALID_STATE" || error.code === "INVALID_TRANSITION") return 409;
   if (error.code === "VALIDATION") return 400;
@@ -153,9 +161,10 @@ export function createApp({
   publicDir = DEFAULT_PUBLIC_DIR,
   repository = createMemoryRepository(),
   paymentGateway = createMockPaymentGateway(),
-  authSecret = process.env.AUTH_SECRET ?? process.env.JWT_SECRET ?? "development-only-secret"
+  authSecret = process.env.AUTH_SECRET ?? process.env.JWT_SECRET ?? "development-only-secret",
+  clock
 } = {}) {
-  const router = createApiRouter({ repository, paymentGateway, authSecret });
+  const router = createApiRouter({ repository, paymentGateway, authSecret, clock });
 
   return createServer(async (request, response) => {
     try {

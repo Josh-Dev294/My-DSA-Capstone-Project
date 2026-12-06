@@ -1,4 +1,4 @@
-import { createBooking, getEvent, pay } from "../api.js";
+import { createBooking, getEvent, joinWaitlist, pay } from "../api.js";
 import { el, formatEventDate, formatMoney } from "../ui.js";
 
 const page = document.querySelector("#event-page");
@@ -38,9 +38,24 @@ function renderTier(event, tier) {
   const button = el("button", {
     className: "button button-primary",
     type: "button",
-    disabled: soldOut,
+    disabled: false,
     onClick: async () => {
       error.hidden = true;
+      if (soldOut) {
+        button.disabled = true;
+        button.textContent = "Joining…";
+        try {
+          await joinWaitlist({ eventId: event.id, tierId: tier.id });
+          button.textContent = "On waitlist";
+          button.disabled = true;
+        } catch (joinError) {
+          error.textContent = joinError.message || "Could not join the waitlist.";
+          error.hidden = false;
+          button.disabled = false;
+          button.textContent = "Join waitlist";
+        }
+        return;
+      }
       const quantityValue = Number(quantity.value);
       if (!Number.isSafeInteger(quantityValue) || quantityValue < 1 ||
           quantityValue > 10 || quantityValue > remaining) {
@@ -67,7 +82,7 @@ function renderTier(event, tier) {
         button.textContent = "Choose tickets";
       }
     }
-  }, soldOut ? "Sold out" : "Choose tickets");
+  }, soldOut ? "Join waitlist" : "Choose tickets");
   const soldLabel = soldOut
     ? el("strong", { className: "sold-out" }, "Sold out")
     : el("span", { className: "availability" }, `${remaining} available`);

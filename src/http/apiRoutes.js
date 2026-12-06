@@ -10,10 +10,16 @@ import {
   bookTickets,
   cancelBooking,
   getBooking,
+  getRefundQuote,
   listBookings,
   payForBooking
 } from "../services/bookingService.js";
 import { getAuthenticatedUser, login, signup } from "../services/authService.js";
+import {
+  acceptWaitlistOffer,
+  joinWaitlist,
+  listWaitlistOffers
+} from "../services/waitlistService.js";
 import { requireRole, requireUser } from "./guards.js";
 import { Router } from "./router.js";
 
@@ -38,7 +44,12 @@ function result(status, body) {
   return { status, body };
 }
 
-export function createApiRouter({ repository, paymentGateway, authSecret }) {
+export function createApiRouter({
+  repository,
+  paymentGateway,
+  authSecret,
+  clock
+}) {
   const router = new Router();
   async function protectedUser(request) {
     return requireUser(request, authSecret);
@@ -108,10 +119,15 @@ export function createApiRouter({ repository, paymentGateway, authSecret }) {
     requireRole(payload, ["attendee"]);
     return result(200, await getBooking(repository, payload.sub, params.reference));
   });
+  router.add("GET", "/api/bookings/:reference/refund-quote", async ({ request, params }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(200, await getRefundQuote(repository, payload.sub, params.reference, clock));
+  });
   router.add("POST", "/api/bookings", async ({ request, body }) => {
     const payload = await protectedUser(request);
     requireRole(payload, ["attendee"]);
-    return result(201, await bookTickets(repository, payload.sub, body));
+    return result(201, await bookTickets(repository, payload.sub, body, { clock }));
   });
   router.add("POST", "/api/bookings/:reference/pay", async ({ request, params, body }) => {
     const payload = await protectedUser(request);
@@ -121,13 +137,40 @@ export function createApiRouter({ repository, paymentGateway, authSecret }) {
       paymentGateway,
       payload.sub,
       params.reference,
-      body === undefined ? {} : body
+      body === undefined ? {} : body,
+      clock
     ));
   });
   router.add("POST", "/api/bookings/:reference/cancel", async ({ request, params }) => {
     const payload = await protectedUser(request);
     requireRole(payload, ["attendee"]);
-    return result(200, await cancelBooking(repository, payload.sub, params.reference));
+    return result(200, await cancelBooking(
+      repository,
+      payload.sub,
+      params.reference,
+      paymentGateway,
+      clock
+    ));
+  });
+  router.add("POST", "/api/waitlist", async ({ request, body }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(201, await joinWaitlist(repository, payload.sub, body, { clock }));
+  });
+  router.add("GET", "/api/waitlist/offers", async ({ request }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(200, await listWaitlistOffers(repository, payload.sub, { clock }));
+  });
+  router.add("POST", "/api/waitlist/:id/accept", async ({ request, params }) => {
+    const payload = await protectedUser(request);
+    requireRole(payload, ["attendee"]);
+    return result(201, await acceptWaitlistOffer(
+      repository,
+      payload.sub,
+      params.id,
+      { clock }
+    ));
   });
 
   return router;
