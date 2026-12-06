@@ -107,7 +107,7 @@ function showCheckout(booking, tierName) {
   const checkout = document.querySelector("#checkout");
   checkout.replaceChildren();
   checkout.hidden = false;
-  const countdown = el("p", { className: "countdown", role: "timer", "aria-live": "off" });
+  const countdown = el("p", { className: "countdown", role: "status" });
   const message = el("p", { role: "alert", className: "field-error", hidden: true });
   const success = el("p", { role: "status", className: "message message-success", hidden: true });
   const paymentChoice = el("select", { id: "mock-payment-result", name: "mock-payment-result" }, [
@@ -156,6 +156,11 @@ function showCheckout(booking, tierName) {
   checkout.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const updateCountdown = () => {
+    if (!Number.isFinite(booking.holdExpiresAt)) {
+      countdown.textContent = "Your seats are reserved. Complete payment to confirm them.";
+      return;
+    }
+
     const secondsLeft = Math.max(0, Math.ceil((booking.holdExpiresAt - Date.now()) / 1000));
     const minutes = Math.floor(secondsLeft / 60);
     const seconds = String(secondsLeft % 60).padStart(2, "0");
@@ -168,6 +173,10 @@ function showCheckout(booking, tierName) {
     }
   };
   clearInterval(countdownTimer);
+  if (!Number.isFinite(booking.holdExpiresAt)) {
+    updateCountdown();
+    return;
+  }
   updateCountdown();
   countdownTimer = setInterval(updateCountdown, 1000);
 }
