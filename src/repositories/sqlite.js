@@ -53,6 +53,43 @@ export function createSqliteRepository(database) {
   }
 
   return Object.freeze({
+    async createUser(user) {
+      try {
+        database.prepare(`
+          INSERT INTO users (id, email, password_hash, role)
+          VALUES (?, ?, ?, ?)
+        `).run(user.id, user.email, user.passwordHash, user.role);
+      } catch (error) {
+        if (String(error.message).includes("UNIQUE constraint failed")) {
+          throw new DomainError("An account with that email already exists.", "EMAIL_TAKEN");
+        }
+        throw error;
+      }
+      return this.getUserById(user.id);
+    },
+
+    async getUserById(userId) {
+      const row = database.prepare("SELECT * FROM users WHERE id = ?").get(userId);
+      if (!row) return undefined;
+      return {
+        id: row.id,
+        email: row.email,
+        passwordHash: row.password_hash,
+        role: row.role
+      };
+    },
+
+    async getUserByEmail(email) {
+      const row = database.prepare("SELECT * FROM users WHERE email = ?")
+        .get(String(email).toLowerCase());
+      if (!row) return undefined;
+      return {
+        id: row.id,
+        email: row.email,
+        passwordHash: row.password_hash,
+        role: row.role
+      };
+    },
     async createEvent(event) {
       ensureUser(database, event.organizerId, "organizer");
       database.prepare(`
@@ -180,6 +217,11 @@ export function createSqliteRepository(database) {
       return mapBooking(
         database.prepare("SELECT * FROM bookings WHERE reference = ?").get(reference)
       );
+    },
+    async listBookingsForAttendee(attendeeId) {
+      return database.prepare(`
+        SELECT * FROM bookings WHERE attendee_id = ? ORDER BY rowid
+      `).all(attendeeId).map(mapBooking);
     },
 
     async saveBooking(booking) {

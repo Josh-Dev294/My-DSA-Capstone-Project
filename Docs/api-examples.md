@@ -1,19 +1,26 @@
 # Build 4 API examples
 
+> Build 7 replaces the Build 4 `x-user-id` identity header with login and
+> Bearer tokens. Start by signing up or logging in and copy `token` into
+> `Authorization: Bearer <TOKEN>`. Signup and login examples:
+>
+> `POST /api/auth/signup` with `{ "email": "owner@example.com", "password": "password123", "role": "organizer" }`
+>
+> `POST /api/auth/login` with `{ "email": "owner@example.com", "password": "password123" }`
+
 Start the server with `npm start`. The API listens on `http://localhost:3000` by
 default. All data is held in memory and is cleared when the server restarts.
 
-The examples use `curl.exe` for Windows PowerShell. Copy the event, tier, and
-booking reference IDs from each response into the placeholders in later calls.
-The `x-user-id` header identifies the caller for this build; it is not login
-authentication.
+The examples use `curl.exe` for Windows PowerShell. Copy the event, tier,
+booking reference IDs and login tokens from each response into the placeholders
+in later calls. Protected routes require `Authorization: Bearer <TOKEN>`.
 
 ## 1. Create an event
 
 ```powershell
 curl.exe -i -X POST http://localhost:3000/api/events `
   -H "Content-Type: application/json" `
-  -H "x-user-id: organizer-1" `
+  -H "Authorization: Bearer <ORGANIZER_TOKEN>" `
   --data-raw '{"title":"Lagos Jazz Night","city":"Lagos","venue":"Main Hall","date":"2027-05-01T19:00:00.000Z"}'
 ```
 
@@ -24,7 +31,7 @@ Copy the returned event `id` as `<EVENT_ID>`.
 ```powershell
 curl.exe -i -X POST http://localhost:3000/api/events/<EVENT_ID>/tiers `
   -H "Content-Type: application/json" `
-  -H "x-user-id: organizer-1" `
+  -H "Authorization: Bearer <ORGANIZER_TOKEN>" `
   --data-raw '{"name":"General","priceCents":1250,"capacity":20}'
 ```
 
@@ -34,7 +41,7 @@ Copy the returned tier `id` as `<TIER_ID>`.
 
 ```powershell
 curl.exe -i -X POST http://localhost:3000/api/events/<EVENT_ID>/publish `
-  -H "x-user-id: organizer-1"
+  -H "Authorization: Bearer <ORGANIZER_TOKEN>"
 ```
 
 ## 4. Search published events
@@ -51,7 +58,7 @@ Supported query parameters are `q`, `city`, `from`, `to`, `maxPriceCents`,
 ```powershell
 curl.exe -i -X POST http://localhost:3000/api/bookings `
   -H "Content-Type: application/json" `
-  -H "x-user-id: attendee-1" `
+  -H "Authorization: Bearer <ATTENDEE_TOKEN>" `
   --data-raw '{"eventId":"<EVENT_ID>","tierId":"<TIER_ID>","quantity":2}'
 ```
 
@@ -65,7 +72,7 @@ payment leaves the booking pending so it can be retried.
 ```powershell
 curl.exe -i -X POST http://localhost:3000/api/bookings/<BOOKING_REFERENCE>/pay `
   -H "Content-Type: application/json" `
-  -H "x-user-id: attendee-1" `
+  -H "Authorization: Bearer <ATTENDEE_TOKEN>" `
   --data-raw '{"simulateDecline":true}'
 ```
 
@@ -74,7 +81,7 @@ curl.exe -i -X POST http://localhost:3000/api/bookings/<BOOKING_REFERENCE>/pay `
 ```powershell
 curl.exe -i -X POST http://localhost:3000/api/bookings/<BOOKING_REFERENCE>/pay `
   -H "Content-Type: application/json" `
-  -H "x-user-id: attendee-1" `
+  -H "Authorization: Bearer <ATTENDEE_TOKEN>" `
   --data-raw '{"simulateDecline":false}'
 ```
 
@@ -84,7 +91,7 @@ Create a second booking using step 5, then cancel its reference before paying:
 
 ```powershell
 curl.exe -i -X POST http://localhost:3000/api/bookings/<PENDING_BOOKING_REFERENCE>/cancel `
-  -H "x-user-id: attendee-1"
+  -H "Authorization: Bearer <ATTENDEE_TOKEN>"
 ```
 
 Paid bookings cannot be cancelled in Build 4.
@@ -93,5 +100,5 @@ Paid bookings cannot be cancelled in Build 4.
 
 ```powershell
 curl.exe -i -X POST http://localhost:3000/api/events/<EVENT_ID>/unpublish `
-  -H "x-user-id: organizer-1"
+  -H "Authorization: Bearer <ORGANIZER_TOKEN>"
 ```

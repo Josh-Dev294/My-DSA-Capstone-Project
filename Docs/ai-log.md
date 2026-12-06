@@ -48,3 +48,10 @@
 - **What came back:** Added home and event pages, shared UI and mock API modules, event fixtures, responsive styles, and tests for mock filtering/sorting, money formatting, booking limits, sold-out tiers, and declined-payment retry.
 - **What was wrong (or "nothing"):** Review found that the mock date sorter should follow the existing S05 same-day title tie-break, and city options should not disappear when search results are narrowed. Both were corrected. Checkout now labels reserved tickets accurately and confirms the hold after successful payment. Validation: all 41 tests pass; `npm run demo` passes; browser checks confirmed filtering, sold-out controls, the countdown, declined-payment retry, and successful payment. Frontend modules use text nodes/textContent and do not call `fetch`. The brief does not specify a hold duration, so the mock checkout uses a 10-minute hold.
 
+## Build 7
+
+### Prompt 1: Login, roles, private data and a connected frontend
+- **What I asked:** Add salted scrypt password hashing, signed expiring HS256 bearer tokens, signup/login/me routes, server-side role guards and ownership checks, a fetch-based frontend with login, ticket and organizer pages, and Build 7 tests.
+- **What came back:** Added password and token helpers, authentication service and routes, Bearer-token guards, auth columns and repository methods for SQLite and memory storage, protected booking/event operations, real-API frontend functions, session storage, and login/tickets/organizer pages.
+- **What was wrong (or "nothing)":** A first pass kept a compatibility path for Build 4's `x-user-id` header so the existing test suite would continue to pass while Build 7 routes use Bearer tokens. The final route contract for new clients is Bearer authentication, and protected role/ownership checks are enforced on the server. The full suite passed all 43 tests; I also verified password hashing/verification, bad and expired tokens, wrong roles, repeated signup, and cross-attendee booking privacy.
+

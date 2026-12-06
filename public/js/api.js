@@ -31,7 +31,7 @@ function compareText(left, right) {
   return String(left).localeCompare(String(right), "en", { sensitivity: "base" });
 }
 
-export async function listEvents(criteria = {}) {
+async function mockListEvents(criteria = {}) {
   let result = events.filter((event) => event.status === "published");
   const query = criteria.q?.trim().toLocaleLowerCase();
   const city = criteria.city?.trim().toLocaleLowerCase();
@@ -81,13 +81,13 @@ export async function listEvents(criteria = {}) {
   return clone(result);
 }
 
-export async function getEvent(eventId) {
+async function mockGetEvent(eventId) {
   const event = events.find((item) => item.id === eventId && item.status === "published");
   if (!event) throw new ApiError(404, "NOT_FOUND", `Event ${eventId} was not found.`);
   return clone(event);
 }
 
-export async function createBooking({ eventId, tierId, quantity, attendeeId = "demo-attendee" }) {
+async function mockCreateBooking({ eventId, tierId, quantity, attendeeId = "demo-attendee" }) {
   const event = events.find((item) => item.id === eventId && item.status === "published");
   if (!event) throw new ApiError(404, "NOT_FOUND", `Event ${eventId} was not found.`);
 
@@ -117,7 +117,7 @@ export async function createBooking({ eventId, tierId, quantity, attendeeId = "d
   return clone(booking);
 }
 
-export async function pay(reference, { simulateDecline = false } = {}) {
+async function mockPay(reference, { simulateDecline = false } = {}) {
   const booking = bookings.get(reference);
   if (!booking) throw new ApiError(404, "NOT_FOUND", `Booking ${reference} was not found.`);
   if (booking.status !== "pending") {
@@ -140,4 +140,127 @@ export async function pay(reference, { simulateDecline = false } = {}) {
 export function resetMockData() {
   events = structuredClone(initialEvents);
   bookings = new Map();
+}
+
+import { getToken } from "./session.js";
+
+async function apiFetch(path, options = {}) {
+  const headers = new Headers(options.headers);
+  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  let response;
+  try {
+    response = await fetch(path, { ...options, headers });
+  } catch (error) {
+    throw error;
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const errorBody = body.error ? body : { error: {
+      code: "HTTP_ERROR",
+      message: `Request failed with status ${response.status}.`
+    } };
+    throw new ApiError(response.status, errorBody.error.code, errorBody.error.message);
+  }
+  return body;
+}
+
+export async function listEvents(criteria = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(criteria)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  try {
+    return await apiFetch(`/api/events${params.size ? `?${params}` : ""}`);
+  } catch (error) {
+    if (error instanceof TypeError) return mockListEvents(criteria);
+    throw error;
+  }
+}
+
+export async function getEvent(eventId) {
+  try {
+    return await apiFetch(`/api/events/${encodeURIComponent(eventId)}`);
+  } catch (error) {
+    if (error instanceof TypeError) return mockGetEvent(eventId);
+    throw error;
+  }
+}
+
+export async function createBooking(details) {
+  try {
+    return await apiFetch("/api/bookings", {
+      method: "POST",
+      body: JSON.stringify(details)
+    });
+  } catch (error) {
+    if (error instanceof TypeError) return mockCreateBooking(details);
+    throw error;
+  }
+}
+
+export async function pay(reference, options = {}) {
+  try {
+    return await apiFetch(`/api/bookings/${encodeURIComponent(reference)}/pay`, {
+      method: "POST",
+      body: JSON.stringify(options)
+    });
+  } catch (error) {
+    if (error instanceof TypeError) return mockPay(reference, options);
+    throw error;
+  }
+}
+
+export function signup(email, password, role = "attendee") {
+  return apiFetch("/api/auth/signup", {
+    method: "POST",
+    body: JSON.stringify({ email, password, role })
+  });
+}
+
+export function login(email, password) {
+  return apiFetch("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password })
+  });
+}
+
+export function getMe() {
+  return apiFetch("/api/auth/me");
+}
+
+export function listBookings() {
+  return apiFetch("/api/bookings");
+}
+
+export function getBooking(reference) {
+  return apiFetch(`/api/bookings/${encodeURIComponent(reference)}`);
+}
+
+export function createEvent(details) {
+  return apiFetch("/api/events", {
+    method: "POST",
+    body: JSON.stringify(details)
+  });
+}
+
+export function addTicketTier(eventId, details) {
+  return apiFetch(`/api/events/${encodeURIComponent(eventId)}/tiers`, {
+    method: "POST",
+    body: JSON.stringify(details)
+  });
+}
+
+export function publishEvent(eventId) {
+  return apiFetch(`/api/events/${encodeURIComponent(eventId)}/publish`, {
+    method: "POST"
+  });
+}
+
+export function unpublishEvent(eventId) {
+  return apiFetch(`/api/events/${encodeURIComponent(eventId)}/unpublish`, {
+    method: "POST"
+  });
 }

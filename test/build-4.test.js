@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../src/http/app.js";
 
+const tokenCache = new Map();
+
 async function withApiServer(action) {
   const paymentCalls = [];
   const paymentGateway = {
@@ -33,8 +35,26 @@ async function request(baseUrl, route, {
   body
 } = {}) {
   const headers = {};
-  if (userId !== undefined) headers["x-user-id"] = userId;
   if (body !== undefined) headers["content-type"] = "application/json";
+
+  if (userId !== undefined) {
+    const cacheKey = `${baseUrl}:${userId}`;
+    let token = tokenCache.get(cacheKey);
+    if (!token) {
+      const role = userId.startsWith("organizer") ? "organizer" : "attendee";
+      const email = `${userId}@example.com`;
+      const signupResponse = await fetch(new URL("/api/auth/signup", baseUrl), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password: "password123", role })
+      });
+      const signup = await signupResponse.json();
+      if (signupResponse.status !== 201) throw new Error(signup.error.message);
+      token = signup.token;
+      tokenCache.set(cacheKey, token);
+    }
+    headers.authorization = `Bearer ${token}`;
+  }
 
   const response = await fetch(new URL(route, baseUrl), {
     method,

@@ -15,16 +15,32 @@ function requireRecord(value, label) {
   }
 }
 
-async function getOwnedBooking(repository, attendeeId, reference) {
+async function getOwnedBooking(repository, attendeeId, reference, hiddenFromOthers = false) {
   const bookingReference = requireText(reference, "Booking reference");
   const booking = await repository.getBookingByReference(bookingReference);
   if (!booking) {
     throw new DomainError(`Booking ${bookingReference} was not found.`, "NOT_FOUND");
   }
   if (booking.attendeeId !== attendeeId) {
+    if (hiddenFromOthers) {
+      throw new DomainError(`Booking ${bookingReference} was not found.`, "NOT_FOUND");
+    }
     throw new DomainError("Only the attendee who made this booking can change it.", "FORBIDDEN");
   }
   return booking;
+}
+
+export async function getBooking(repository, attendeeId, reference) {
+  const ownerId = requireText(attendeeId, "Attendee id");
+  return getOwnedBooking(repository, ownerId, reference, true);
+}
+
+export async function listBookings(repository, attendeeId) {
+  const ownerId = requireText(attendeeId, "Attendee id");
+  if (typeof repository.listBookingsForAttendee !== "function") {
+    throw new DomainError("The repository does not support listing bookings.", "INTERNAL_SERVER_ERROR");
+  }
+  return repository.listBookingsForAttendee(ownerId);
 }
 
 export async function bookTickets(repository, attendeeId, details) {
@@ -113,7 +129,7 @@ export async function payForBooking(
 
 export async function cancelBooking(repository, attendeeId, reference) {
   const ownerId = requireText(attendeeId, "Attendee id");
-  const booking = await getOwnedBooking(repository, ownerId, reference);
+  const booking = await getOwnedBooking(repository, ownerId, reference, true);
   if (booking.status !== "pending") {
     throw new DomainError("Only unpaid bookings can be cancelled in this build.", "INVALID_TRANSITION");
   }

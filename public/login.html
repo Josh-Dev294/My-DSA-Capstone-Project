@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Login | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <script type="module" src="/js/pages/login.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav><a class="text-link" href="/">Events</a></nav>
+    </header>
+    <main class="page-shell">
+      <section class="panel auth-panel">
+        <h1>Sign in or sign up</h1>
+        <form id="auth-form">
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" required>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" minlength="8" autocomplete="current-password" required>
+          </div>
+          <div class="field">
+            <label for="mode">Action</label>
+            <select id="mode" name="mode">
+              <option value="login">Login</option>
+              <option value="signup">Sign up</option>
+            </select>
+          </div>
+          <div class="field" id="role-field" hidden>
+            <label for="role">Role</label>
+            <select id="role" name="role">
+              <option value="attendee">Attendee</option>
+              <option value="organizer">Organizer</option>
+              <option value="staff">Staff</option>
+            </select>
+          </div>
+          <button id="submit-button" class="button button-primary" type="submit">Login</button>
+          <p id="auth-message" class="field-error" role="alert" hidden></p>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

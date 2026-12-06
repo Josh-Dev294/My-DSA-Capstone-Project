@@ -39,6 +39,8 @@ function statusForDomainError(error) {
   if (error.code === "NOT_FOUND") return 404;
   if (error.code === "UNAUTHENTICATED") return 401;
   if (error.code === "FORBIDDEN") return 403;
+  if (error.code === "EMAIL_TAKEN") return 409;
+  if (error.code === "INVALID_CREDENTIALS") return 401;
   if (error.code === "PAYMENT_DECLINED") return 402;
   if (error.code === "SOLD_OUT") return 409;
   if (error.code === "INVALID_STATE" || error.code === "INVALID_TRANSITION") return 409;
@@ -150,9 +152,10 @@ async function serveStatic(request, response, pathname, publicDir) {
 export function createApp({
   publicDir = DEFAULT_PUBLIC_DIR,
   repository = createMemoryRepository(),
-  paymentGateway = createMockPaymentGateway()
+  paymentGateway = createMockPaymentGateway(),
+  authSecret = process.env.AUTH_SECRET ?? process.env.JWT_SECRET ?? "development-only-secret"
 } = {}) {
-  const router = createApiRouter({ repository, paymentGateway });
+  const router = createApiRouter({ repository, paymentGateway, authSecret });
 
   return createServer(async (request, response) => {
     try {

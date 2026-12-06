@@ -1,7 +1,9 @@
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
+  email TEXT UNIQUE,
+  password_hash TEXT,
   role TEXT NOT NULL DEFAULT 'user'
-    CHECK (role IN ('organizer', 'attendee', 'user')),
+    CHECK (role IN ('organizer', 'attendee', 'staff', 'user')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
