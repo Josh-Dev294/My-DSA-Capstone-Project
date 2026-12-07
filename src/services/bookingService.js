@@ -5,6 +5,7 @@ import { newId, newReference } from "../domain/ids.js";
 import { systemClock } from "../lib/clock.js";
 import { releaseBookingSeats } from "./seatService.js";
 import { BOOKING_HOLD_DURATION_MS } from "./waitlistService.js";
+import { signTicketToken } from "../lib/ticketToken.js";
 
 function requireText(value, label) {
   if (typeof value !== "string" || value.trim().length === 0) {
@@ -34,17 +35,30 @@ async function getOwnedBooking(repository, attendeeId, reference, hiddenFromOthe
   return booking;
 }
 
-export async function getBooking(repository, attendeeId, reference) {
-  const ownerId = requireText(attendeeId, "Attendee id");
-  return getOwnedBooking(repository, ownerId, reference, true);
+function addTicketCode(booking, ticketSecret) {
+  if (booking.status !== "paid" || !ticketSecret) return booking;
+  return {
+    ...booking,
+    ticketCode: signTicketToken({
+      reference: booking.reference,
+      iat: Math.floor(Date.now() / 1000)
+    }, ticketSecret)
+  };
 }
 
-export async function listBookings(repository, attendeeId) {
+export async function getBooking(repository, attendeeId, reference, ticketSecret) {
+  const ownerId = requireText(attendeeId, "Attendee id");
+  const booking = await getOwnedBooking(repository, ownerId, reference, true);
+  return addTicketCode(booking, ticketSecret);
+}
+
+export async function listBookings(repository, attendeeId, ticketSecret) {
   const ownerId = requireText(attendeeId, "Attendee id");
   if (typeof repository.listBookingsForAttendee !== "function") {
     throw new DomainError("The repository does not support listing bookings.", "INTERNAL_SERVER_ERROR");
   }
-  return repository.listBookingsForAttendee(ownerId);
+  const bookings = await repository.listBookingsForAttendee(ownerId);
+  return bookings.map((booking) => addTicketCode(booking, ticketSecret));
 }
 
 export async function bookTickets(

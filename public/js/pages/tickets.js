@@ -7,6 +7,7 @@ import {
   pay
 } from "../api.js";
 import { el, formatMoney } from "../ui.js";
+import { encodeQR } from "../qr.js";
 
 const loading = document.querySelector("#tickets-loading");
 const errorMessage = document.querySelector("#tickets-error");
@@ -104,6 +105,15 @@ function renderBooking(booking) {
     el("p", { className: "muted" }, `Status: ${booking.status}`),
     booking.refundCents > 0
       ? el("p", {}, `Refunded: ${formatMoney(booking.refundCents)}`)
+      : null,
+    booking.status === "paid" && booking.ticketCode
+      ? el("img", {
+          className: "ticket-qr",
+          src: encodeQR(booking.ticketCode),
+          alt: `QR code for booking ${booking.reference}`,
+          width: 180,
+          height: 180
+        })
       : null,
     el("div", { className: "tier-controls" }, actions),
     message

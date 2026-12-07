@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Staff check-in | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <script type="module" src="/js/pages/checkin.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav><a class="text-link" href="/tickets.html">My tickets</a></nav>
+    </header>
+    <main class="page-shell">
+      <section class="panel auth-panel">
+        <h1>Staff ticket check-in</h1>
+        <form id="checkin-form">
+          <div class="field">
+            <label for="event-id">Event id</label>
+            <input id="event-id" name="eventId" required>
+          </div>
+          <div class="field">
+            <label for="ticket-code">Ticket code</label>
+            <textarea id="ticket-code" name="code" required></textarea>
+          </div>
+          <button id="checkin-button" class="button button-primary" type="submit">Check in</button>
+          <p id="checkin-message" class="message" role="status" hidden></p>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

@@ -22,6 +22,7 @@ import {
 } from "../services/waitlistService.js";
 import { requireRole, requireUser } from "./guards.js";
 import { Router } from "./router.js";
+import { checkInTicket } from "../services/checkinService.js";
 
 function optionalNumber(searchParams, key) {
   const value = searchParams.get(key);
@@ -48,7 +49,10 @@ export function createApiRouter({
   repository,
   paymentGateway,
   authSecret,
-  clock
+  clock,
+  ticketSecret,
+  loginLimiter,
+  checkInLimiter
 }) {
   const router = new Router();
   async function protectedUser(request) {
@@ -57,8 +61,12 @@ export function createApiRouter({
 
   router.add("POST", "/api/auth/signup", async ({ body }) =>
     result(201, await signup(repository, body, authSecret)));
-  router.add("POST", "/api/auth/login", async ({ body }) =>
-    result(200, await login(repository, body, authSecret)));
+  router.add("POST", "/api/auth/login", async ({ body, request }) => {
+    if (loginLimiter && !loginLimiter.consume(request.socket?.remoteAddress ?? "unknown")) {
+      throw new DomainError("Too many login attempts. Try again later.", "RATE_LIMITED");
+    }
+    return result(200, await login(repository, body, authSecret));
+  });
   router.add("GET", "/api/auth/me", async ({ request }) => {
     const payload = await protectedUser(request);
     return result(200, await getAuthenticatedUser(repository, payload));
@@ -112,12 +120,12 @@ export function createApiRouter({
   router.add("GET", "/api/bookings", async ({ request }) => {
     const payload = await protectedUser(request);
     requireRole(payload, ["attendee"]);
-    return result(200, await listBookings(repository, payload.sub));
+    return result(200, await listBookings(repository, payload.sub, ticketSecret));
   });
   router.add("GET", "/api/bookings/:reference", async ({ request, params }) => {
     const payload = await protectedUser(request);
     requireRole(payload, ["attendee"]);
-    return result(200, await getBooking(repository, payload.sub, params.reference));
+    return result(200, await getBooking(repository, payload.sub, params.reference, ticketSecret));
   });
   router.add("GET", "/api/bookings/:reference/refund-quote", async ({ request, params }) => {
     const payload = await protectedUser(request);
@@ -171,6 +179,21 @@ export function createApiRouter({
       params.id,
       { clock }
     ));
+  });
+  router.add("POST", "/api/checkin", async ({ request, body }) => {
+    const payload = await protectedUser(request);
+    const ip = request.socket?.remoteAddress ?? "unknown";
+    if (checkInLimiter && !checkInLimiter.consume(ip)) {
+      throw new DomainError("Too many check-in attempts. Try again later.", "RATE_LIMITED");
+    }
+    const checkedIn = await checkInTicket(
+      repository,
+      payload,
+      body,
+      ticketSecret,
+      new Date()
+    );
+    return result(200, checkedIn);
   });
 
   return router;

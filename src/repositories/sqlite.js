@@ -43,6 +43,9 @@ function mapBooking(row) {
   if (row.refund_cents > 0) {
     booking.refundCents = row.refund_cents;
   }
+  if (row.checked_in_at) {
+    booking.checkedInAt = Date.parse(row.checked_in_at);
+  }
   return booking;
 }
 
@@ -75,9 +78,9 @@ function insertBooking(database, booking) {
   database.prepare(`
     INSERT INTO bookings (
       id, reference, event_id, tier_id, attendee_id, quantity, total_cents, status,
-      hold_expires_at, refund_cents
+      hold_expires_at, refund_cents, checked_in_at
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     booking.id,
     booking.reference,
@@ -90,7 +93,10 @@ function insertBooking(database, booking) {
     booking.holdExpiresAt === undefined
       ? null
       : new Date(booking.holdExpiresAt).toISOString(),
-    booking.refundCents ?? 0
+    booking.refundCents ?? 0,
+    booking.checkedInAt === undefined
+      ? null
+      : new Date(booking.checkedInAt).toISOString()
   );
 }
 
@@ -249,6 +255,66 @@ export function createSqliteRepository(database) {
       return mapBooking(
         database.prepare("SELECT * FROM bookings WHERE reference = ?").get(reference)
       );
+    },
+    async checkInBooking(reference, eventId, staffId, now) {
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        const row = database.prepare("SELECT * FROM bookings WHERE reference = ?")
+          .get(reference);
+        if (!row) {
+          throw new DomainError("Ticket booking was not found.", "NOT_FOUND");
+        }
+        if (row.event_id !== eventId) {
+          throw new DomainError("This ticket is for a different event.", "NOT_FOUND");
+        }
+        if (row.status === "cancelled" || row.status === "refunded") {
+          throw new DomainError(
+            "A cancelled or refunded ticket cannot be checked in.",
+            "INVALID_TRANSITION"
+          );
+        }
+        if (row.status === "checked_in") {
+          const timestamp = row.checked_in_at
+            ? Date.parse(row.checked_in_at)
+            : Date.now();
+          const duplicate = new DomainError(
+            `Ticket was already checked in at ${new Date(timestamp).toISOString()}.`,
+            "DUPLICATE_SCAN"
+          );
+          duplicate.firstUsedAt = timestamp;
+          throw duplicate;
+        }
+        if (row.status !== "paid") {
+          throw new DomainError("Only a paid ticket can be checked in.", "INVALID_TRANSITION");
+        }
+        const checkedAt = new Date(now).toISOString();
+        const changed = database.prepare(`
+          UPDATE bookings
+          SET status = 'checked_in', checked_in_at = ?
+          WHERE reference = ? AND status = 'paid'
+        `).run(checkedAt, reference);
+        if (changed.changes !== 1) {
+          const current = database.prepare("SELECT * FROM bookings WHERE reference = ?")
+            .get(reference);
+          if (current?.status === "checked_in") {
+            const timestamp = Date.parse(current.checked_in_at);
+            const duplicate = new DomainError(
+              `Ticket was already checked in at ${new Date(timestamp).toISOString()}.`,
+              "DUPLICATE_SCAN"
+            );
+            duplicate.firstUsedAt = timestamp;
+            throw duplicate;
+          }
+          throw new DomainError("This ticket cannot be checked in.", "INVALID_TRANSITION");
+        }
+        const updated = database.prepare("SELECT * FROM bookings WHERE reference = ?")
+          .get(reference);
+        database.exec("COMMIT");
+        return mapBooking(updated);
+      } catch (error) {
+        database.exec("ROLLBACK");
+        throw error;
+      }
     },
     async listBookingsForAttendee(attendeeId) {
       return database.prepare(`
@@ -493,7 +559,7 @@ export function createSqliteRepository(database) {
       const result = database.prepare(`
         UPDATE bookings
         SET event_id = ?, tier_id = ?, attendee_id = ?, quantity = ?, total_cents = ?, status = ?,
-            hold_expires_at = ?, refund_cents = ?
+            hold_expires_at = ?, refund_cents = ?, checked_in_at = ?
         WHERE reference = ?
       `).run(
         booking.eventId,
@@ -506,6 +572,9 @@ export function createSqliteRepository(database) {
           ? null
           : new Date(booking.holdExpiresAt).toISOString(),
         booking.refundCents ?? 0,
+        booking.checkedInAt === undefined
+          ? null
+          : new Date(booking.checkedInAt).toISOString(),
         booking.reference
       );
       if (result.changes !== 1) {
