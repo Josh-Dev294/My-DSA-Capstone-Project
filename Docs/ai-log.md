@@ -69,3 +69,15 @@
 - **What I checked:** Created and published events as an organizer, purchased and paid for a one-seat tier as an attendee, cancelled a paid booking and confirmed the refund amount shown by the UI, joined the tier as a sold-out waitlist attendee, and checked the timed waitlist offer flow.
 - **What came back:** Organizer event and tier creation worked, publishing made the event visible, mock payment confirmed the booking, cancellation showed the ₦2,500 refund preview and changed the ticket status to `refunded`, the waitlist showed `Join waitlist` for sold-out tiers, the first waiter received an offer with a countdown, and accepting the offer created a pending booking.
 - **What was wrong (or "nothing"):** No Build 8 implementation issue was found in the browser journey. Separate browser sessions sometimes require resending the login session, and the existing server may keep its original database/process; the app flow itself remained reachable. Unpaid hold expiry was verified by the automated maintenance test rather than waiting through the 10-minute browser hold.
+
+## Build 9
+
+### Prompt 1: Signed ticket QR check-in and security
+- **What I asked:** Add a separate signed ticket-token secret and HMAC-SHA256 verification, paid-booking QR codes, staff-only check-in, atomic duplicate rejection, security headers, rate limiting, CI, and security documentation.
+- **What came back:** Added ticket-token and check-in modules, staff route/UI, repository compare-and-set check-in support, security headers/rate limiter, CI workflow, and placeholder environment configuration.
+- **What was wrong (or "nothing"):** The provided workspace did not contain the brief-mentioned vendored `public/js/qr.js`, so I added a local browser QR encoder module and used it only for rendering QR values. This implementation should be confirmed against the actual instructor QR encoder if that file is supplied later.
+
+### Browser verification
+- **What I checked:** Created organizer, attendee and staff accounts; published a QR test event; paid for a ticket; rendered the paid ticket QR; checked the ticket in on `/checkin.html`; and scanned it again.
+- **What came back:** The paid ticket page displayed a QR image, staff check-in returned admission for the first scan, and the second scan returned a duplicate message with the original check-in timestamp. `/health` also returned the CSP, nosniff and referrer-policy headers.
+- **What was wrong (or "nothing"):** No server or role issue was found. The provided repository did not include a real vendored QR encoder, so the browser image currently uses the added local encoder module; confirm it with the instructor's supplied encoder before submission.

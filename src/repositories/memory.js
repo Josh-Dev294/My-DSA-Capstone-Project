@@ -13,6 +13,32 @@ export function createMemoryRepository() {
   const usersByEmail = new Map();
 
   return Object.freeze({
+    async checkInBooking(reference, eventId, staffId, now) {
+      const booking = bookings.get(reference);
+      if (!booking) {
+        throw new DomainError("Ticket booking was not found.", "NOT_FOUND");
+      }
+      if (booking.eventId !== eventId) {
+        throw new DomainError("This ticket is for a different event.", "NOT_FOUND");
+      }
+      if (booking.status === "cancelled" || booking.status === "refunded") {
+        throw new DomainError("A cancelled or refunded ticket cannot be checked in.", "INVALID_TRANSITION");
+      }
+      if (booking.status === "checked_in") {
+        const duplicate = new DomainError(
+          `Ticket was already checked in at ${new Date(booking.checkedInAt).toISOString()}.`,
+          "DUPLICATE_SCAN"
+        );
+        duplicate.firstUsedAt = booking.checkedInAt;
+        throw duplicate;
+      }
+      if (booking.status !== "paid") {
+        throw new DomainError("Only a paid ticket can be checked in.", "INVALID_TRANSITION");
+      }
+      booking.status = "checked_in";
+      booking.checkedInAt = new Date(now).getTime();
+      return copy(booking);
+    },
     async createUser(user) {
       const copyUser = copy(user);
       users.set(copyUser.id, copyUser);

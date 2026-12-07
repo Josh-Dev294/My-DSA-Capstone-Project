@@ -250,6 +250,13 @@ export function acceptWaitlistOffer(id) {
   });
 }
 
+export function checkIn(code, eventId) {
+  return apiFetch("/api/checkin", {
+    method: "POST",
+    body: JSON.stringify({ code, eventId })
+  });
+}
+
 export function createEvent(details) {
   return apiFetch("/api/events", {
     method: "POST",

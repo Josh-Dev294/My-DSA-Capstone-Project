@@ -6,6 +6,8 @@ import { DomainError } from "../domain/errors.js";
 import { createMemoryRepository } from "../repositories/memory.js";
 import { createMockPaymentGateway } from "../lib/mockPaymentGateway.js";
 import { createApiRouter } from "./apiRoutes.js";
+import { createRateLimiter } from "../lib/rateLimit.js";
+import { applySecurityHeaders } from "./securityHeaders.js";
 
 const DEFAULT_PUBLIC_DIR = fileURLToPath(new URL("../../public/", import.meta.url));
 const MIME_TYPES = new Map([
@@ -27,12 +29,14 @@ class HttpError extends Error {
 }
 
 function sendJson(response, status, value) {
+  applySecurityHeaders(response);
   response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(value));
 }
 
-function sendError(response, status, code, message) {
-  sendJson(response, status, { error: { code, message } });
+function sendError(response, status, code, message, details) {
+  const error = details === undefined ? { code, message } : { code, message, ...details };
+  sendJson(response, status, { error });
 }
 
 function statusForDomainError(error) {
@@ -50,6 +54,9 @@ function statusForDomainError(error) {
     error.code === "ALREADY_ON_WAITLIST"
   ) return 409;
   if (error.code === "REFUND_FAILED") return 502;
+  if (error.code === "DUPLICATE_SCAN") return 409;
+  if (error.code === "RATE_LIMITED") return 429;
+  if (error.code === "INVALID") return 400;
   if (error.code === "SOLD_OUT") return 409;
   if (error.code === "INVALID_STATE" || error.code === "INVALID_TRANSITION") return 409;
   if (error.code === "VALIDATION") return 400;
@@ -149,6 +156,7 @@ async function serveStatic(request, response, pathname, publicDir) {
     throw error;
   }
 
+  applySecurityHeaders(response);
   response.writeHead(200, {
     "content-type": MIME_TYPES.get(path.extname(actualPath).toLowerCase()) ??
       "application/octet-stream",
@@ -162,9 +170,20 @@ export function createApp({
   repository = createMemoryRepository(),
   paymentGateway = createMockPaymentGateway(),
   authSecret = process.env.AUTH_SECRET ?? process.env.JWT_SECRET ?? "development-only-secret",
+  ticketSecret = process.env.TICKET_SECRET,
+  loginLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 }),
+  checkInLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 }),
   clock
 } = {}) {
-  const router = createApiRouter({ repository, paymentGateway, authSecret, clock });
+  const router = createApiRouter({
+    repository,
+    paymentGateway,
+    authSecret,
+    ticketSecret,
+    loginLimiter,
+    checkInLimiter,
+    clock
+  });
 
   return createServer(async (request, response) => {
     try {
@@ -200,7 +219,10 @@ export function createApp({
         return;
       }
       if (error instanceof DomainError) {
-        sendError(response, statusForDomainError(error), error.code, error.message);
+        const details = error.firstUsedAt === undefined
+          ? undefined
+          : { firstUsedAt: new Date(error.firstUsedAt).toISOString() };
+        sendError(response, statusForDomainError(error), error.code, error.message, details);
         return;
       }
 

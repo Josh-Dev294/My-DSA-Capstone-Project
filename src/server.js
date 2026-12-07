@@ -11,12 +11,16 @@ export function startServer({
   port = config.port,
   databasePath = process.env.DATABASE_PATH,
   maintenanceIntervalMs = 30_000,
+  ticketSecret = process.env.TICKET_SECRET,
   clock
 } = {}) {
+  if (process.env.NODE_ENV === "production" && !ticketSecret) {
+    throw new Error("TICKET_SECRET must be set in production.");
+  }
   const database = openDatabase(databasePath);
   const repository = createSqliteRepository(database);
   const paymentGateway = createMockPaymentGateway();
-  const server = createApp({ repository, paymentGateway, clock });
+  const server = createApp({ repository, paymentGateway, ticketSecret, clock });
   const maintenanceTimer = startMaintenance({
     repository,
     clock,

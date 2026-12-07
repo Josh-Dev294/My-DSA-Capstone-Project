@@ -40,6 +40,9 @@ export function openDatabase(
   if (!bookingColumns.has("refund_cents")) {
     database.exec("ALTER TABLE bookings ADD COLUMN refund_cents INTEGER NOT NULL DEFAULT 0;");
   }
+  if (!bookingColumns.has("checked_in_at")) {
+    database.exec("ALTER TABLE bookings ADD COLUMN checked_in_at TEXT;");
+  }
   const userSchema = database.prepare(
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
   ).get()?.sql ?? "";
